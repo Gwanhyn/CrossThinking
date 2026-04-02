@@ -11,14 +11,19 @@ const {
   errorMessage,
   currentResult,
   reviewMode,
+  provider,
+  model,
   libraryEntries,
   projectHistory,
   accentTone,
   modeLabel,
   progressValue,
+  availableModels,
   submitMessage,
   selectLibraryEntry,
   setReviewMode,
+  setProvider,
+  setModel,
   exportPdf
 } = useCrossThink();
 
@@ -121,6 +126,33 @@ const modeButton = computed(() => {
             </div>
 
             <div class="flex items-center gap-3">
+              <label class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">
+                <span>接口</span>
+                <select
+                  :value="provider"
+                  class="bg-transparent pr-1 outline-none"
+                  @change="setProvider(($event.target as HTMLSelectElement).value as 'dashscope' | 'openai')"
+                >
+                  <option value="dashscope">阿里百炼 DashScope</option>
+                  <option value="openai">OpenAI</option>
+                </select>
+              </label>
+              <label class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">
+                <span>模型</span>
+                <select
+                  :value="model"
+                  class="bg-transparent pr-1 outline-none"
+                  @change="setModel(($event.target as HTMLSelectElement).value as 'qwen-flash' | 'qwen-plus' | 'gpt-4.1-mini')"
+                >
+                  <option
+                    v-for="modelOption in availableModels"
+                    :key="modelOption.value"
+                    :value="modelOption.value"
+                  >
+                    {{ modelOption.label }}
+                  </option>
+                </select>
+              </label>
               <button
                 type="button"
                 class="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-brand-blue/30 hover:text-brand-blue"
@@ -133,7 +165,7 @@ const modeButton = computed(() => {
                 class="rounded-full px-4 py-2 text-sm font-medium ring-1"
                 :class="modeButton"
               >
-                {{ modeLabel }}
+                {{ provider === 'dashscope' ? `百炼 ${model} · ${modeLabel}` : `OpenAI ${model} · ${modeLabel}` }}
               </button>
             </div>
           </div>

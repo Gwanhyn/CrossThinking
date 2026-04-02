@@ -1,5 +1,9 @@
 export type ReviewMode = "expert" | "public";
 export type ModeState = "humanities" | "technology" | "balanced";
+export type ProviderOption = "dashscope" | "openai";
+export type DashScopeModel = "qwen-flash" | "qwen-plus";
+export type OpenAIModel = "gpt-4.1-mini";
+export type ModelOption = DashScopeModel | OpenAIModel;
 
 export interface RiskItem {
   title: string;
@@ -40,6 +44,8 @@ export interface ChatResponse {
 export interface ChatRequest {
   message: string;
   mode: ReviewMode;
+  provider: ProviderOption;
+  model: ModelOption;
 }
 
 export interface HistoryEntry {

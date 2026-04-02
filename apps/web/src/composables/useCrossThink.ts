@@ -1,13 +1,15 @@
 import { computed, ref } from "vue";
 
 import { sendChat } from "../api/chat";
-import type { ChatResponse, HistoryEntry, ModeState, ReviewMode } from "../types";
+import type { ChatResponse, HistoryEntry, ModeState, ModelOption, ProviderOption, ReviewMode } from "../types";
 
 const message = ref("");
 const loading = ref(false);
 const errorMessage = ref("");
 const currentResult = ref<ChatResponse | null>(null);
 const reviewMode = ref<ReviewMode>("expert");
+const provider = ref<ProviderOption>("dashscope");
+const model = ref<ModelOption>("qwen-flash");
 
 /**
  * 左侧“项目历史与学科库”同时承担两个角色：
@@ -51,6 +53,17 @@ function resolveTone(state: ModeState | null) {
 
 const accentTone = computed(() => resolveTone(currentResult.value?.mode_state ?? null));
 
+const availableModels = computed(() => {
+  if (provider.value === "dashscope") {
+    return [
+      { label: "qwen-flash", value: "qwen-flash" as const },
+      { label: "qwen-plus", value: "qwen-plus" as const }
+    ];
+  }
+
+  return [{ label: "gpt-4.1-mini", value: "gpt-4.1-mini" as const }];
+});
+
 const modeLabel = computed(() => {
   if (currentResult.value?.mode_state === "humanities") {
     return "补齐人文视角";
@@ -85,7 +98,9 @@ async function submitMessage(customMessage?: string) {
   try {
     const result = await sendChat({
       message: finalMessage,
-      mode: reviewMode.value
+      mode: reviewMode.value,
+      provider: provider.value,
+      model: model.value
     });
 
     currentResult.value = result;
@@ -94,7 +109,7 @@ async function submitMessage(customMessage?: string) {
       {
         id: `${Date.now()}`,
         title: result.conflict_point,
-        category: result.mode_state,
+        category: model.value,
         prompt: finalMessage,
         response: result,
         createdAt: new Date().toLocaleString("zh-CN", {
@@ -128,6 +143,22 @@ function setReviewMode(mode: ReviewMode) {
   reviewMode.value = mode;
 }
 
+function setProvider(value: ProviderOption) {
+  provider.value = value;
+
+  if (value === "dashscope" && (model.value !== "qwen-flash" && model.value !== "qwen-plus")) {
+    model.value = "qwen-flash";
+  }
+
+  if (value === "openai") {
+    model.value = "gpt-4.1-mini";
+  }
+}
+
+function setModel(value: ModelOption) {
+  model.value = value;
+}
+
 /**
  * 商业化预埋：这里先只保留函数签名。
  * 后续可以接入 html2pdf、服务端 PDF 渲染或知识库归档流程。
@@ -143,14 +174,19 @@ export function useCrossThink() {
     errorMessage,
     currentResult,
     reviewMode,
+    provider,
+    model,
     libraryEntries,
     projectHistory,
     accentTone,
     modeLabel,
     progressValue,
+    availableModels,
     submitMessage,
     selectLibraryEntry,
     setReviewMode,
+    setProvider,
+    setModel,
     exportPdf
   };
 }

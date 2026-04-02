@@ -6,8 +6,8 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "concurrently \"python -m uvicorn apps.api.main:app --reload --port 8000\" \"npm run dev -w @crossthink/web\"",
-    "dev:api": "python -m uvicorn apps.api.main:app --reload --port 8000",
+    "dev": "concurrently \"python -m uvicorn apps.api.main:app --reload --port 8018\" \"npm run dev -w @crossthink/web\"",
+    "dev:api": "python -m uvicorn apps.api.main:app --reload --port 8018",
     "dev:web": "npm run dev -w @crossthink/web",
     "dev:server": "npm run dev -w @crossthink/server",
     "build": "npm run build -w @crossthink/web",
