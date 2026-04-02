@@ -46,6 +46,8 @@ export interface ChatRequest {
   mode: ReviewMode;
   provider: ProviderOption;
   model: ModelOption;
+  api_key: string;
+  base_url: string;
 }
 
 export interface HistoryEntry {

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import CompactCarouselPanel from "../components/dashboard/CompactCarouselPanel.vue";
 import InsightCard from "../components/dashboard/InsightCard.vue";
+import ModelConfigPanel from "../components/dashboard/ModelConfigPanel.vue";
 import ReportGenerator from "../components/dashboard/ReportGenerator.vue";
 import { useCrossThink } from "../composables/useCrossThink";
 
@@ -13,17 +15,23 @@ const {
   reviewMode,
   provider,
   model,
+  apiKey,
+  baseUrl,
   libraryEntries,
   projectHistory,
   accentTone,
   modeLabel,
   progressValue,
   availableModels,
+  activeRightPanel,
   submitMessage,
   selectLibraryEntry,
   setReviewMode,
   setProvider,
   setModel,
+  setApiKey,
+  setBaseUrl,
+  setActiveRightPanel,
   exportPdf
 } = useCrossThink();
 
@@ -50,66 +58,45 @@ const modeButton = computed(() => {
 
   return "bg-slate-100 text-slate-700 ring-slate-200";
 });
+
+const providerLabel = computed(() => (provider.value === "dashscope" ? "阿里百炼 DashScope" : "OpenAI"));
 </script>
 
 <template>
   <div class="h-screen overflow-hidden bg-gradient-to-br" :class="accentShell">
     <div class="grid h-full grid-cols-[260px,minmax(0,1fr),320px] gap-6 p-6">
-      <aside class="flex h-full flex-col gap-6 overflow-hidden">
-        <section class="workspace-card flex-1 overflow-hidden p-6">
-          <div class="mb-4">
-            <h2 class="text-base font-semibold text-slate-900">历史项目</h2>
-            <p class="mt-1 text-sm text-slate-500">最近分析过的创新命题</p>
-          </div>
+      <aside class="grid h-full grid-rows-[minmax(0,1.35fr),minmax(0,0.9fr),minmax(0,0.9fr)] gap-4 overflow-hidden">
+        <ModelConfigPanel
+          :provider="provider"
+          :model="model"
+          :api-key="apiKey"
+          :base-url="baseUrl"
+          :available-models="availableModels"
+          @update:provider="setProvider"
+          @update:model="setModel"
+          @update:apiKey="setApiKey"
+          @update:baseUrl="setBaseUrl"
+        />
 
-          <div class="space-y-3 overflow-y-auto h-[calc(100%-5rem)] pr-1">
-            <button
-              v-for="entry in projectHistory"
-              :key="entry.id"
-              type="button"
-              class="workspace-card w-full p-4 text-left"
-              @click="selectLibraryEntry(entry)"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <strong class="text-sm font-semibold text-slate-900">{{ entry.title }}</strong>
-                <span class="text-[11px] text-slate-400">{{ entry.createdAt }}</span>
-              </div>
-              <p class="mt-2 text-sm leading-6 text-slate-600">{{ entry.prompt }}</p>
-            </button>
+        <CompactCarouselPanel
+          title="历史项目"
+          description="卡片轮播查看最近分析，不再占满整个侧栏。"
+          :items="projectHistory"
+          search-placeholder="搜索历史项目"
+          empty-text="开始第一次分析后，这里会沉淀成你的项目上下文。"
+          action-label="载入分析"
+          @select="selectLibraryEntry"
+        />
 
-            <div
-              v-if="projectHistory.length === 0"
-              class="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500"
-            >
-              开始第一次分析后，这里会沉淀成你的项目上下文。
-            </div>
-          </div>
-        </section>
-
-        <section class="workspace-card flex-1 overflow-hidden p-6">
-          <div class="mb-4">
-            <h2 class="text-base font-semibold text-slate-900">学科库</h2>
-            <p class="mt-1 text-sm text-slate-500">STEM / Social Science / Arts 模板</p>
-          </div>
-
-          <div class="space-y-3 overflow-y-auto h-[calc(100%-5rem)] pr-1">
-            <button
-              v-for="entry in libraryEntries"
-              :key="entry.id"
-              type="button"
-              class="workspace-card w-full p-4 text-left"
-              @click="selectLibraryEntry(entry)"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <strong class="text-sm font-semibold text-slate-900">{{ entry.title }}</strong>
-                <span class="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-500">
-                  {{ entry.category }}
-                </span>
-              </div>
-              <p class="mt-2 text-sm leading-6 text-slate-600">{{ entry.prompt }}</p>
-            </button>
-          </div>
-        </section>
+        <CompactCarouselPanel
+          title="学科库"
+          description="按模板切换问题语境，快速生成新的分析输入。"
+          :items="libraryEntries"
+          search-placeholder="搜索学科模板"
+          empty-text="暂无学科模板。"
+          action-label="使用模板"
+          @select="selectLibraryEntry"
+        />
       </aside>
 
       <main class="flex h-full flex-col gap-6 overflow-hidden">
@@ -117,7 +104,7 @@ const modeButton = computed(() => {
           <div class="flex items-start justify-between gap-6">
             <div>
               <h1 class="text-2xl font-semibold tracking-tight text-slate-950">跨学科创新工作站</h1>
-              <p class="mt-2 text-sm leading-7 text-slate-600">
+              <p class="mt-2 max-w-3xl text-sm leading-7 text-slate-600">
                 当前思维冲突点：
                 <span class="font-semibold text-slate-900">
                   {{ currentResult?.conflict_point ?? "等待分析输入" }}
@@ -125,34 +112,7 @@ const modeButton = computed(() => {
               </p>
             </div>
 
-            <div class="flex items-center gap-3">
-              <label class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">
-                <span>接口</span>
-                <select
-                  :value="provider"
-                  class="bg-transparent pr-1 outline-none"
-                  @change="setProvider(($event.target as HTMLSelectElement).value as 'dashscope' | 'openai')"
-                >
-                  <option value="dashscope">阿里百炼 DashScope</option>
-                  <option value="openai">OpenAI</option>
-                </select>
-              </label>
-              <label class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600">
-                <span>模型</span>
-                <select
-                  :value="model"
-                  class="bg-transparent pr-1 outline-none"
-                  @change="setModel(($event.target as HTMLSelectElement).value as 'qwen-flash' | 'qwen-plus' | 'gpt-4.1-mini')"
-                >
-                  <option
-                    v-for="modelOption in availableModels"
-                    :key="modelOption.value"
-                    :value="modelOption.value"
-                  >
-                    {{ modelOption.label }}
-                  </option>
-                </select>
-              </label>
+            <div class="flex items-center gap-3 self-start">
               <button
                 type="button"
                 class="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-brand-blue/30 hover:text-brand-blue"
@@ -160,12 +120,15 @@ const modeButton = computed(() => {
               >
                 导出报告
               </button>
+              <span class="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600">
+                {{ providerLabel }}
+              </span>
               <button
                 type="button"
                 class="rounded-full px-4 py-2 text-sm font-medium ring-1"
                 :class="modeButton"
               >
-                {{ provider === 'dashscope' ? `百炼 ${model} · ${modeLabel}` : `OpenAI ${model} · ${modeLabel}` }}
+                {{ `${model} · ${modeLabel}` }}
               </button>
             </div>
           </div>
@@ -185,7 +148,7 @@ const modeButton = computed(() => {
           <div class="flex items-center justify-between gap-4">
             <div>
               <h2 class="text-base font-semibold text-slate-900">对话主场</h2>
-              <p class="mt-1 text-sm text-slate-500">用不同角色切换提问口径，观察思维张力如何变化。</p>
+              <p class="mt-1 text-sm text-slate-500">左侧缩小为轮播卡片后，中区保留更完整的思维引导与内容阅读空间。</p>
             </div>
 
             <div class="inline-flex rounded-full border border-slate-200 bg-white p-1 shadow-sm">
@@ -252,18 +215,39 @@ const modeButton = computed(() => {
                 v-else
                 class="flex h-full items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-sm text-slate-500"
               >
-                选择左侧模板或输入一个真实问题，工作站会在这里输出结构化引导。
+                先在左侧填入 API Key，再选择模板或输入真实问题，工作站会在这里输出结构化引导。
               </div>
             </div>
           </div>
         </section>
       </main>
 
-      <aside class="flex h-full flex-col gap-6 overflow-hidden">
-        <section class="workspace-card flex-1 overflow-hidden p-6">
+      <aside class="flex h-full flex-col gap-4 overflow-hidden">
+        <section class="workspace-card p-3">
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              class="rounded-xl px-4 py-3 text-sm font-medium transition"
+              :class="activeRightPanel === 'assets' ? 'bg-slate-950 text-white shadow-sm' : 'bg-slate-100 text-slate-600'"
+              @click="setActiveRightPanel('assets')"
+            >
+              资产看板
+            </button>
+            <button
+              type="button"
+              class="rounded-xl px-4 py-3 text-sm font-medium transition"
+              :class="activeRightPanel === 'report' ? 'bg-slate-950 text-white shadow-sm' : 'bg-slate-100 text-slate-600'"
+              @click="setActiveRightPanel('report')"
+            >
+              思维报告
+            </button>
+          </div>
+        </section>
+
+        <section v-if="activeRightPanel === 'assets'" class="workspace-card flex-1 overflow-hidden p-6">
           <div class="mb-4">
             <h2 class="text-base font-semibold text-slate-900">跨学科资产看板</h2>
-            <p class="mt-1 text-sm text-slate-500">实时提取风险、技术栈与案例建议</p>
+            <p class="mt-1 text-sm text-slate-500">当前只展开这一栏，避免右侧信息都被压缩。</p>
           </div>
 
           <div class="space-y-4 overflow-y-auto h-[calc(100%-5rem)] pr-1">
@@ -294,10 +278,19 @@ const modeButton = computed(() => {
               badge="文献 / 案例"
               tone="slate"
             />
+
+            <div
+              v-if="!currentResult"
+              class="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 text-center text-sm text-slate-500"
+            >
+              分析完成后，风险点、工具建议与案例会集中显示在这里。
+            </div>
           </div>
         </section>
 
-        <ReportGenerator :scores="currentResult?.radar_scores ?? null" />
+        <div v-else class="flex-1 overflow-y-auto">
+          <ReportGenerator :scores="currentResult?.radar_scores ?? null" />
+        </div>
       </aside>
     </div>
   </div>

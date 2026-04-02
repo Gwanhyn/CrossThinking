@@ -7,11 +7,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/chat": {
-        target: "http://localhost:8018",
+        target: "http://localhost:8021",
         changeOrigin: true
       },
       "/health": {
-        target: "http://localhost:8018",
+        target: "http://localhost:8021",
         changeOrigin: true
       }
     }

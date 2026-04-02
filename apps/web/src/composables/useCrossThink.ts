@@ -1,7 +1,9 @@
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 
 import { sendChat } from "../api/chat";
 import type { ChatResponse, HistoryEntry, ModeState, ModelOption, ProviderOption, ReviewMode } from "../types";
+
+const STORAGE_KEY = "crossthink-model-config";
 
 const message = ref("");
 const loading = ref(false);
@@ -10,6 +12,37 @@ const currentResult = ref<ChatResponse | null>(null);
 const reviewMode = ref<ReviewMode>("expert");
 const provider = ref<ProviderOption>("dashscope");
 const model = ref<ModelOption>("qwen-flash");
+const apiKey = ref("");
+const baseUrl = ref("");
+const activeRightPanel = ref<"assets" | "report">("assets");
+
+if (typeof window !== "undefined") {
+  const savedConfig = window.localStorage.getItem(STORAGE_KEY);
+  if (savedConfig) {
+    try {
+      const parsed = JSON.parse(savedConfig) as {
+        provider?: ProviderOption;
+        model?: ModelOption;
+        apiKey?: string;
+        baseUrl?: string;
+      };
+      provider.value = parsed.provider ?? "dashscope";
+      model.value = parsed.model ?? (provider.value === "openai" ? "gpt-4.1-mini" : "qwen-flash");
+      apiKey.value = parsed.apiKey ?? "";
+      baseUrl.value = parsed.baseUrl ?? "";
+    } catch {
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
+  }
+}
+
+if (provider.value === "openai" && model.value !== "gpt-4.1-mini") {
+  model.value = "gpt-4.1-mini";
+}
+
+if (provider.value === "dashscope" && model.value !== "qwen-flash" && model.value !== "qwen-plus") {
+  model.value = "qwen-flash";
+}
 
 /**
  * 左侧“项目历史与学科库”同时承担两个角色：
@@ -64,6 +97,22 @@ const availableModels = computed(() => {
   return [{ label: "gpt-4.1-mini", value: "gpt-4.1-mini" as const }];
 });
 
+watch([provider, model, apiKey, baseUrl], () => {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  window.localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({
+      provider: provider.value,
+      model: model.value,
+      apiKey: apiKey.value,
+      baseUrl: baseUrl.value
+    })
+  );
+});
+
 const modeLabel = computed(() => {
   if (currentResult.value?.mode_state === "humanities") {
     return "补齐人文视角";
@@ -92,6 +141,11 @@ async function submitMessage(customMessage?: string) {
     return;
   }
 
+  if (!apiKey.value.trim()) {
+    errorMessage.value = "请先在左侧模型配置中填写 API Key";
+    return;
+  }
+
   loading.value = true;
   errorMessage.value = "";
 
@@ -100,7 +154,9 @@ async function submitMessage(customMessage?: string) {
       message: finalMessage,
       mode: reviewMode.value,
       provider: provider.value,
-      model: model.value
+      model: model.value,
+      api_key: apiKey.value.trim(),
+      base_url: baseUrl.value.trim()
     });
 
     currentResult.value = result;
@@ -159,6 +215,18 @@ function setModel(value: ModelOption) {
   model.value = value;
 }
 
+function setApiKey(value: string) {
+  apiKey.value = value;
+}
+
+function setBaseUrl(value: string) {
+  baseUrl.value = value;
+}
+
+function setActiveRightPanel(value: "assets" | "report") {
+  activeRightPanel.value = value;
+}
+
 /**
  * 商业化预埋：这里先只保留函数签名。
  * 后续可以接入 html2pdf、服务端 PDF 渲染或知识库归档流程。
@@ -176,17 +244,23 @@ export function useCrossThink() {
     reviewMode,
     provider,
     model,
+    apiKey,
+    baseUrl,
     libraryEntries,
     projectHistory,
     accentTone,
     modeLabel,
     progressValue,
     availableModels,
+    activeRightPanel,
     submitMessage,
     selectLibraryEntry,
     setReviewMode,
     setProvider,
     setModel,
+    setApiKey,
+    setBaseUrl,
+    setActiveRightPanel,
     exportPdf
   };
 }

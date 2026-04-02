@@ -1,7 +1,8 @@
 import json
 import os
 import re
-from functools import lru_cache
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -20,6 +21,8 @@ class ChatRequest(BaseModel):
     mode: Literal["expert", "public"] = "expert"
     provider: Literal["dashscope", "openai"] = "dashscope"
     model: str = "qwen-flash"
+    api_key: str = ""
+    base_url: str = ""
 
 
 class RiskItem(BaseModel):
@@ -98,40 +101,39 @@ DEFAULT_MODELS = {
     "openai": os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
 }
 
-
-@lru_cache(maxsize=1)
-def get_openai_client() -> OpenAI:
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise RuntimeError("Missing OPENAI_API_KEY")
-
-    base_url = os.getenv("OPENAI_BASE_URL")
-    if base_url:
-        return OpenAI(api_key=api_key, base_url=base_url)
-
-    return OpenAI(api_key=api_key)
+ROOT_DIR = Path(__file__).resolve().parents[2]
+RUNTIME_DIR = ROOT_DIR / "runtime"
+RESULTS_DIR = RUNTIME_DIR / "results"
 
 
-@lru_cache(maxsize=1)
-def get_dashscope_api_key() -> str:
-    env_api_key = os.getenv("DASHSCOPE_API_KEY")
+def get_request_api_key(request: ChatRequest) -> str:
+    if request.api_key.strip():
+        return request.api_key.strip()
+
+    env_key_name = "OPENAI_API_KEY" if request.provider == "openai" else "DASHSCOPE_API_KEY"
+    env_api_key = os.getenv(env_key_name, "").strip()
     if env_api_key:
         return env_api_key
 
-    agent_try_path = Path(__file__).resolve().parents[2] / "agentTry.py"
-    if agent_try_path.exists():
-        content = agent_try_path.read_text(encoding="utf-8")
-        match = re.search(r'MY_API_KEY\s*=\s*["\']([^"\']+)["\']', content)
-        if match:
-            return match.group(1)
-
-    raise RuntimeError("Missing DASHSCOPE_API_KEY and no usable MY_API_KEY found in agentTry.py")
+    raise RuntimeError("请先在左侧模型配置中填写 API Key。")
 
 
-@lru_cache(maxsize=1)
-def get_dashscope_client() -> OpenAI:
-    base_url = os.getenv("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
-    return OpenAI(api_key=get_dashscope_api_key(), base_url=base_url)
+def get_request_base_url(request: ChatRequest) -> str:
+    if request.base_url.strip():
+        return request.base_url.strip()
+
+    if request.provider == "openai":
+        return os.getenv("OPENAI_BASE_URL", "").strip()
+
+    return os.getenv("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1").strip()
+
+
+def build_client(request: ChatRequest) -> OpenAI:
+    api_key = get_request_api_key(request)
+    base_url = get_request_base_url(request)
+    if base_url:
+        return OpenAI(api_key=api_key, base_url=base_url)
+    return OpenAI(api_key=api_key)
 
 
 def resolve_requested_model(request: ChatRequest) -> str:
@@ -326,6 +328,28 @@ def normalize_payload(payload: dict, request: ChatRequest, raw_content: str) -> 
     }
 
 
+def archive_chat_result(request: ChatRequest, resolved_model: str, payload: dict, duration_ms: int) -> None:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    safe_model = re.sub(r"[^a-zA-Z0-9_-]+", "-", resolved_model)
+    safe_provider = re.sub(r"[^a-zA-Z0-9_-]+", "-", request.provider)
+    file_path = RESULTS_DIR / f"{timestamp}-{safe_provider}-{safe_model}.json"
+
+    record = {
+        "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "request": {
+            "message": request.message,
+            "mode": request.mode,
+            "provider": request.provider,
+            "model": resolved_model,
+            "base_url": get_request_base_url(request),
+        },
+        "metrics": {"duration_ms": duration_ms},
+        "response": payload,
+    }
+    file_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 app = FastAPI(
     title="CrossThink FastAPI",
     version="1.0.0",
@@ -349,16 +373,13 @@ def health() -> dict[str, str]:
 @app.post("/chat", response_model=ChatResponse, response_class=UTF8JSONResponse)
 def chat(request: ChatRequest) -> ChatResponse:
     try:
-        if request.provider == "openai":
-            client = get_openai_client()
-            model = resolve_requested_model(request)
-        else:
-            client = get_dashscope_client()
-            model = resolve_requested_model(request)
+        client = build_client(request)
+        model = resolve_requested_model(request)
     except RuntimeError as error:
         raise HTTPException(status_code=500, detail=str(error)) from error
 
     try:
+        started_at = time.perf_counter()
         completion = client.chat.completions.create(
             model=model,
             temperature=0.6,
@@ -377,6 +398,12 @@ def chat(request: ChatRequest) -> ChatResponse:
         except Exception:
             payload = {}
         payload = normalize_payload(payload, request, content)
+        archive_chat_result(
+            request=request,
+            resolved_model=model,
+            payload=payload,
+            duration_ms=int((time.perf_counter() - started_at) * 1000),
+        )
         return ChatResponse.model_validate(payload)
     except Exception as error:
         raise HTTPException(status_code=500, detail=f"Model request failed: {error}") from error

@@ -6,3 +6,7 @@ apps/web/.vite
 .venv
 __pycache__
 *.pyc
+runtime/logs/*
+runtime/results/*
+!runtime/logs/.gitkeep
+!runtime/results/.gitkeep
